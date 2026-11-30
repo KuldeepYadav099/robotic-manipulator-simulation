@@ -1,200 +1,138 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/KuldeepYadav099/robotic-manipulator-simulation/main/.github/assets/robot-banner.svg" width="100%" alt="3-DOF RRR Robotic Manipulator" />
+# 🦾 Robotic Manipulator Simulation
 
-# 🤖 3-DOF RRR Robotic Manipulator
+[![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&duration=3000&pause=800&color=22D3EE&center=true&vCenter=true&width=640&lines=3-DOF+RRR+Robotic+Arm;Forward+%26+Inverse+Kinematics;Cubic+Trajectory+Planning;Autonomous+Pick-and-Place)](https://github.com/YOUR_USERNAME/robotic-manipulator-simulation)
 
-**Forward & Inverse Kinematics • Cubic Trajectory Planning • Autonomous Pick-and-Place**
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![NumPy](https://img.shields.io/badge/NumPy-Kinematics-013243?logo=numpy&logoColor=white)
+![ROS 2](https://img.shields.io/badge/ROS%202-URDF%20model-22314E?logo=ros&logoColor=white)
+![IK error](https://img.shields.io/badge/IK%20error-%3C%201e--12%20mm-4ade80)
+![Status](https://img.shields.io/badge/status-complete-22d3ee)
 
-<p>
-  <a href="https://github.com/KuldeepYadav099/robotic-manipulator-simulation/blob/main/pick_and_place.py"><img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" /></a>
-  <a href="https://github.com/KuldeepYadav099/robotic-manipulator-simulation/blob/main/urdf/manipulator_3dof.urdf"><img src="https://img.shields.io/badge/URDF-ROS2-22314E?style=for-the-badge&logo=ros&logoColor=white" alt="URDF" /></a>
-  <a href="https://github.com/KuldeepYadav099/robotic-manipulator-simulation/blob/main/requirements.txt"><img src="https://img.shields.io/badge/NumPy-Matplotlib-013243?style=for-the-badge&logo=numpy&logoColor=white" alt="Scientific Python" /></a>
-  <img src="https://img.shields.io/badge/License-Educational-lightgrey?style=for-the-badge" alt="License" />
+### [▶ **Open the Live Interactive Demo**](https://YOUR_USERNAME.github.io/robotic-manipulator-simulation/)
+
+<img src="assets/demo.gif" alt="3-DOF manipulator autonomous pick and place demo" width="720">
+
+<sub>Autonomous pick-and-place: the arm picks the box, carries it and places it at the target, then returns home.</sub>
+
+</div>
+
+---
+
+## ✨ Highlights
+
+| | |
+|---|---|
+| 🧮 **Kinematics** | Denavit-Hartenberg model with forward kinematics and closed-form inverse kinematics |
+| 🎯 **Accuracy** | End-effector error below **1 mm** (measured ~1e-13 mm over 10,000 random poses) |
+| 📈 **Smooth motion** | Cubic joint-space trajectories, zero velocity at every waypoint, no jitter |
+| 🤖 **Autonomous** | Complete pick-and-place cycle with no manual input |
+| 🧩 **ROS ready** | URDF model for RViz and Gazebo with collision and inertial data |
+| 🌐 **Interactive** | Browser demo: drag the scene, move joints, or set a target and watch the IK solve |
+
+---
+
+## 🎬 Live Demo
+
+The animation above plays automatically. For the full interactive version, open the **[Live Demo](https://YOUR_USERNAME.github.io/robotic-manipulator-simulation/)**:
+
+- **Rotate** the scene by dragging (mouse or touch)
+- **Forward kinematics:** move the three joint sliders and see the end-effector position
+- **Inverse kinematics:** set an (x, y, z) target and the arm solves for the joint angles
+- **Pick-and-place:** pause, restart, or change the playback speed
+
+---
+
+## 🧠 How It Works
+
+```mermaid
+flowchart LR
+    A[Waypoints<br/>home, pick, place] --> B[Inverse Kinematics<br/>target to joint angles]
+    B --> C[Cubic Trajectory<br/>smooth joint motion]
+    C --> D[Forward Kinematics<br/>joint angles to EE pose]
+    D --> E[Simulation and Video]
+    C --> F[URDF / ROS 2]
+```
+
+### 1. Robot model (DH parameters)
+
+| Joint | θᵢ | dᵢ [m] | aᵢ [m] | αᵢ |
+|:-----:|:--:|:------:|:------:|:--:|
+| 1 (base yaw) | q₁ | 0.30 | 0 | 90° |
+| 2 (shoulder) | q₂ | 0 | 0.40 | 0 |
+| 3 (elbow) | q₃ | 0 | 0.30 | 0 |
+
+Each link uses the standard transform
+
+$$
+{}^{i-1}T_i=\begin{bmatrix}
+c\theta_i & -s\theta_i c\alpha_i & s\theta_i s\alpha_i & a_i c\theta_i\\
+s\theta_i & c\theta_i c\alpha_i & -c\theta_i s\alpha_i & a_i s\theta_i\\
+0 & s\alpha_i & c\alpha_i & d_i\\
+0 & 0 & 0 & 1
+\end{bmatrix},\qquad T = T_1T_2T_3
+$$
+
+### 2. Inverse kinematics (analytical)
+
+For a target $(x, y, z)$ with $r=\sqrt{x^2+y^2}$ and $s=z-d_1$:
+
+$$
+q_1=\operatorname{atan2}(y,x),\qquad
+\cos q_3=\frac{r^2+s^2-a_2^2-a_3^2}{2a_2a_3}
+$$
+
+$$
+q_2=\operatorname{atan2}(s,r)-\operatorname{atan2}\big(a_3\sin q_3,\;a_2+a_3\cos q_3\big)
+$$
+
+If $|\cos q_3|>1$ the target is outside the workspace (reach $a_2+a_3 = 0.70$ m from the shoulder).
+
+### 3. Trajectory planning
+
+Each segment between waypoints is a cubic polynomial with zero start and end velocity:
+
+$$
+q(t)=q_0+(q_1-q_0)\,(3u^2-2u^3),\qquad u=\frac{t}{T}
+$$
+
+The task sequence: **home → above pick → descend → grasp → lift → above place → lower → release → retreat → home**.
+
+---
+
+## 📊 Results
+
+| Metric | Result | Requirement |
+|---|---|---|
+| End-effector error | < 1e-12 mm | < 1 mm |
+| Task duration | 60.9 s | 60 s demo |
+| Max joint velocity | 0.21 rad/s | smooth |
+| Max joint acceleration | 0.09 rad/s² | bounded |
+| Max velocity jump per frame | 0.006 rad/s | no jitter |
+
+<p align="center">
+  <img src="assets/trajectory_plots.png" width="48%" alt="Joint trajectories">
+  <img src="assets/ee_path_3d.png" width="48%" alt="3D end-effector path">
 </p>
 
-[🎬 View Demo](#-simulation-demo) • [⚙️ Run Locally](#-quick-start) • [🧮 Kinematics](#-kinematics-engine) • [🔧 URDF](#-ros-2--urdf) • [📊 Results](#-generated-results)
-
-</div>
-
 ---
 
-## 🚀 Interactive Working Animation
-
-<div align="center">
-
-```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#0969da', 'primaryTextColor': '#fff', 'primaryBorderColor': '#0969da', 'lineColor': '#58a6ff', 'tertiaryColor': '#161b22'}}}%%
-flowchart LR
-    A([🏠 Home]) -->|Move 9 s| B([☝️ Above Pick])
-    B -->|Descend 6 s| C([📦 Grasp])
-    C -->|Lift 6 s| D([⬆️ Lift Object])
-    D -->|Transfer 11 s| E([🎯 Above Place])
-    E -->|Lower 6 s| F([📤 Release])
-    F -->|Retreat 6 s| G([🏠 Return Home])
-
-    style A fill:#0d1117,stroke:#58a6ff,color:#fff
-    style B fill:#0969da,stroke:#58a6ff,color:#fff
-    style C fill:#238636,stroke:#3fb950,color:#fff
-    style D fill:#0969da,stroke:#58a6ff,color:#fff
-    style E fill:#0969da,stroke:#58a6ff,color:#fff
-    style F fill:#bf8700,stroke:#d29922,color:#fff
-    style G fill:#8250df,stroke:#a371f7,color:#fff
-```
-
-</div>
-
-> **Cycle flow:** The manipulator computes IK for every waypoint, creates smooth cubic joint-space trajectories, and continuously updates the end-effector position and gripper state.
-
----
-
-## 🎬 Simulation Demo
-
-Run the simulation to generate the complete animated demonstration:
+## 🚀 Quick Start
 
 ```bash
-python pick_and_place.py
-``>
-
-<div align="center">
-
-### Generated animation
-
-<a href="https://github.com/KuldeepYadav099/robotic-manipulator-simulation/raw/main/results/pick_and_place_demo.mp4">
-  <img src="https://raw.githubusercontent.com/KuldeepYadav099/robotic-manipulator-simulation/main/results/ee_path_3d.png" width="74%" alt="3D end-effector path preview" />
-</a>
-
-**▶️ [Open the 60-second MP4 simulation](https://github.com/KuldeepYadav099/robotic-manipulator-simulation/raw/main/results/pick_and_place_demo.mp4)**
-
-</div>
-
-<details>
-<summary><b>📊 View trajectory plots</b></summary>
-
-<div align="center">
-
-<a href="https://github.com/KuldeepYadav099/robotic-manipulator-simulation/blob/main/results/trajectory_plots.png">
-  <img src="https://raw.githubusercontent.com/KuldeepYadav099/robotic-manipulator-simulation/main/results/trajectory_plots.png" width="90%" alt="Joint and end-effector trajectories" />
-</a>
-
-</div>
-
-</details>
-
----
-
-## 🧭 Project Overview
-
-A complete simulation of a **three-degree-of-freedom RRR serial manipulator** for designing and validating a robotic pick-and-place operation.
-
-| Feature | Implementation |
-|:--|:--|
-| Manipulator | 3-DOF RRR serial arm |
-| Workspace | 3D Cartesian space |
-| Forward kinematics | Standard distal Denavit–Hartenberg transforms |
-| Inverse kinematics | Analytical two-link planar solution |
-| Trajectory planning | Cubic joint-space interpolation |
-| Pick and place | Closed sequence with grasp / release states |
-| Robot description | URDF for ROS 2, Gazebo, and RViz |
-| Validation | 10,000 randomized IK round-trip samples |
-
----
-
-## 🧮 Kinematics Engine
-
-### Mechanism parameters
-
-| Parameter | Symbol | Value |
-|:--|:--:|--:|
-| Base height | `D1` | 0.30 m |
-| Upper arm | `A2` | 0.40 m |
-| Forearm | `A3` | 0.30 m |
-
-### Denavit–Hartenberg table
-
-| Link | θ | d | a | α |
-|:--:|:--:|:--:|:--:|:--:|
-| 1 | θ₁ | 0.30 | 0 | 90° |
-| 2 | θ₂ | 0 | 0.40 | 0° |
-| 3 | θ₃ | 0 | 0.30 | 0° |
-
-```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#21262d', 'primaryTextColor': '#c9d1d9', 'primaryBorderColor': '#30363d', 'lineColor': '#58a6ff'}}}%%
-flowchart LR
-    Q["Joint Angles<br/>q = θ₁, θ₂, θ₃"] --> FK[Forward Kinematics]
-    FK --> P["End Effector<br/>p = x, y, z"]
-    P --> IK[Inverse Kinematics]
-    IK --> Q
-
-    style Q fill:#8250df,stroke:#a371f7,color:#fff
-    style FK fill:#0969da,stroke:#58a6ff,color:#fff
-    style P fill:#238636,stroke:#3fb950,color:#fff
-    style IK fill:#bf8700,stroke:#d29922,color:#fff
-```
-
----
-
-## ⚙️ Quick Start
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/KuldeepYadav099/robotic-manipulator-simulation.git
+git clone https://github.com/YOUR_USERNAME/robotic-manipulator-simulation.git
 cd robotic-manipulator-simulation
-```
-
-### 2. Create an environment
-
-```bash
-python -m venv .venv
-
-# Linux / macOS
-source .venv/bin/activate
-
-# Windows
-.venv\Scripts\activate
-```
-
-### 3. Install dependencies
-
-```bash
 pip install -r requirements.txt
-``>
 
-### 4. Run the algorithms
-
-```bash
-# Analytical FK / IK and 10,000-sample accuracy test
-python kinematics.py
-
-# Generate trajectory plots, CSV data and MP4 animation
-python pick_and_place.py
+python kinematics.py        # IK accuracy test on 10,000 random poses
+python pick_and_place.py    # plots + 60 s demo video (needs FFmpeg)
 ```
 
-> **Tip:** FFmpeg is required to export the MP4 animation. The plots and trajectory CSV are still generated without video output.
-
----
-
-## 🔧 ROS 2 / URDF
-
-The manipulator is described in [`urdf/manipulator_3dof.urdf`](https://github.com/KuldeepYadav099/robotic-manipulator-simulation/blob/main/urdf/manipulator_3dof.urdf).
+**View the robot in ROS 2:**
 
 ```bash
-# Example: display with a ROS 2 URDF visualisation package
 ros2 launch urdf_tutorial display.launch.py model:=urdf/manipulator_3dof.urdf
-```
-
-```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#21262d', 'primaryTextColor': '#c9d1d9', 'primaryBorderColor': '#30363d', 'lineColor': '#58a6ff'}}}%%
-flowchart TD
-    A[URDF Model] --> B[RViz Visualisation]
-    A --> C[Gazebo Simulation]
-    A --> D[ROS 2 Control]
-
-    style A fill:#0969da,stroke:#58a6ff,color:#fff
-    style B fill:#8250df,stroke:#a371f7,color:#fff
-    style C fill:#238636,stroke:#3fb950,color:#fff
-    style D fill:#bf8700,stroke:#d29922,color:#fff
 ```
 
 ---
@@ -202,78 +140,29 @@ flowchart TD
 ## 📁 Repository Structure
 
 ```text
-robotic-manipulator-simulation/
-├── kinematics.py                    # DH model, FK, analytical IK
-���── pick_and_place.py                # Trajectory planning and animation
-├── requirements.txt                 # Python dependencies
+├── index.html              # interactive live demo (GitHub Pages)
+├── kinematics.py           # DH model, FK, analytical IK + accuracy test
+├── pick_and_place.py       # trajectory planning, plots, video
 ├── urdf/
-│   └── manipulator_3dof.urdf        # ROS 2 robot description
-└── results/                         # Generated outputs
-    ├── pick_and_place_demo.mp4      # 60-second animation
-    ├── trajectory_plots.png         # Angles, velocities and positions
-    ├── ee_path_3d.png               # 3D end-effector trajectory
-    └── trajectory.csv               # Time-series simulation data
+│   └── manipulator_3dof.urdf   # robot model for ROS 2 / Gazebo
+├── assets/                 # demo GIF and figures
+├── requirements.txt
+└── README.md
 ```
 
 ---
 
-## 📊 Generated Results
+## ⚠️ Limitations and Future Work
 
-| Output | Description |
-|:--|:--|
-| [`trajectory.csv`](https://github.com/KuldeepYadav099/robotic-manipulator-simulation/blob/main/results/trajectory.csv) | Time, three joint angles and end-effector coordinates |
-| [`trajectory_plots.png`](https://github.com/KuldeepYadav099/robotic-manipulator-simulation/blob/main/results/trajectory_plots.png) | Cubic joint position, velocity and end-effector plots |
-| [`ee_path_3d.png`](https://github.com/KuldeepYadav099/robotic-manipulator-simulation/blob/main/results/ee_path_3d.png) | Spatial pick-and-place path |
-| [`pick_and_place_demo.mp4`](https://github.com/KuldeepYadav099/robotic-manipulator-simulation/raw/main/results/pick_and_place_demo.mp4) | Animated 3-DOF manipulator demonstration |
-
-<details>
-<summary><b>Joint configuration limits</b></summary>
-
-| Joint | Minimum | Maximum |
-|:--|--:|--:|
-| θ₁ — Base yaw | −π rad | +π rad |
-| θ₂ — Shoulder | −0.1 rad | π − 0.1 rad |
-| θ₃ — Elbow | −2.6 rad | +2.6 rad |
-
-</details>
+- 3-DOF arm: controls position only. A 6-DOF arm (PUMA / Stanford) would also control orientation.
+- Joint-space planning without obstacle avoidance. Hover points keep the arm clear of the box.
+- Planned: quintic / minimum-jerk profiles, numerical IK with the Jacobian, MoveIt 2 integration, Gazebo physics simulation.
 
 ---
 
-## 🧪 Validation
+## 🙋 Author
 
-The kinematics module automatically evaluates **10,000 random poses** against:
+**YOUR NAME**, Robotics Internship Project
+Project code: `ROBOT-P1`
 
-- Forward kinematics accuracy
-- Analytical inverse kinematics round trips
-- Maximum and mean Cartesian error
-
-The pick-and-place module reports:
-
-- End-effector error at every waypoint
-- Total simulation duration
-- Maximum joint velocity
-- Maximum joint acceleration
-- Frame-to-frame velocity changes
-
----
-
-## 🎯 Applications
-
-- Robotics and mechatronics education
-- Kinematics and trajectory planning demonstrations
-- URDF / ROS 2 robot prototyping
-- MATLAB or Python migration reference
-- Manipulator control algorithm testing
-- Undergraduate robotics projects
-
----
-
-<div align="center">
-
-**Built with Python, NumPy, SciPy, Matplotlib and URDF**
-
-<a href="https://github.com/KuldeepYadav099/robotic-manipulator-simulation/stargazers">⭐ Star this repository</a> •
-<a href="https://github.com/KuldeepYadav099/robotic-manipulator-simulation/issues">🐛 Report an issue</a> •
-<a href="https://github.com/KuldeepYadav099/robotic-manipulator-simulation/fork">🍴 Fork the project</a>
-
-</div>
+⭐ If you found this useful, consider starring the repo.

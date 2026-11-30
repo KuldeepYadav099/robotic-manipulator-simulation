@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3-DOF Robotic Manipulator - Live Demo</title>
+<style>
+:root{--bg:#0b1220;--card:#121c30;--line:#22314f;--txt:#e6edf7;--mut:#8da2c0;--acc:#22d3ee;--acc2:#fb923c;--ok:#4ade80;--bad:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 80% -10%,#10294a,var(--bg) 55%);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:18px 14px 40px}
+h1{font-size:clamp(20px,4.6vw,30px);margin:6px 0 2px;color:var(--acc)}
+.sub{color:var(--mut);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+canvas{width:100%;height:auto;aspect-ratio:16/10;display:block;border-radius:10px;background:#08101d;touch-action:none;cursor:grab}
+.hud{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 2px 0;font-size:13px;color:var(--mut)}
+.hud b{color:var(--txt);font-variant-numeric:tabular-nums}
+.phase{color:var(--acc2);font-weight:700}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button,select{background:#18284a;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px}
+button:active{transform:scale(.97)}
+button.p{background:var(--acc);color:#04202a;border-color:var(--acc);font-weight:700}
+label.ck{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+h2{font-size:14px;margin:0 0 8px;color:var(--acc);letter-spacing:.04em;text-transform:uppercase}
+.row{display:grid;grid-template-columns:78px 1fr 62px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.row output{text-align:right;color:var(--txt);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.msg{min-height:20px;font-size:13px;margin-top:6px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+footer{color:var(--mut);font-size:12px;margin-top:16px;text-align:center}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>3-DOF Robotic Manipulator &ndash; Live Demo</h1>
+  <p class="sub">Autonomous pick-and-place with analytical inverse kinematics and cubic trajectories. Drag the scene to rotate. Use the sliders to move the arm yourself.</p>
+
+  <div class="card">
+    <canvas id="cv" width="960" height="600"></canvas>
+    <div class="hud">
+      <span>Phase: <span class="phase" id="phase">-</span></span>
+      <span>Time: <b id="tm">0.0</b> s</span>
+      <span>End effector: <b id="eep">-</b></span>
+    </div>
+    <div class="bar">
+      <button class="p" id="play">Pause</button>
+      <button id="reset">Restart</button>
+      <select id="spd"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option></select>
+      <label class="ck"><input type="checkbox" id="rot"> Auto-rotate view</label>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Forward kinematics - joint angles</h2>
+      <div class="row"><span>q1 base</span><input type="range" id="q1" min="-180" max="180" step="1"><output id="o1"></output></div>
+      <div class="row"><span>q2 shoulder</span><input type="range" id="q2" min="-5" max="175" step="1"><output id="o2"></output></div>
+      <div class="row"><span>q3 elbow</span><input type="range" id="q3" min="-150" max="150" step="1"><output id="o3"></output></div>
+    </div>
+    <div class="card">
+      <h2>Inverse kinematics - target position</h2>
+      <div class="row"><span>x [m]</span><input type="range" id="tx" min="-0.7" max="0.7" step="0.01"><output id="ox"></output></div>
+      <div class="row"><span>y [m]</span><input type="range" id="ty" min="-0.7" max="0.7" step="0.01"><output id="oy"></output></div>
+      <div class="row"><span>z [m]</span><input type="range" id="tz" min="0" max="0.9" step="0.01"><output id="oz"></output></div>
+      <div class="msg" id="msg"></div>
+    </div>
+  </div>
+  <footer>Same kinematic model as <code>kinematics.py</code> (d1 = 0.30 m, a2 = 0.40 m, a3 = 0.30 m). Pick (0.45, 0.20, 0.05) &rarr; Place (0.20, -0.45, 0.05).</footer>
+</div>
+
+<script>
+// ---------- kinematics (same maths as kinematics.py) ----------
+const D1=0.30, A2=0.40, A3=0.30;
+function fkPts(q){
+  const [t1,t2,t3]=q, c=Math.cos(t1), s=Math.sin(t1);
+  const r2=A2*Math.cos(t2), z2=D1+A2*Math.sin(t2);
+  const r3=r2+A3*Math.cos(t2+t3), z3=z2+A3*Math.sin(t2+t3);
+  return [[0,0,0],[0,0,D1],[r2*c,r2*s,z2],[r3*c,r3*s,z3]];
+}
+function ik(p){
+  const [x,y,z]=p, r=Math.hypot(x,y), s=z-D1;
+  const c3=(r*r+s*s-A2*A2-A3*A3)/(2*A2*A3);
+  if(Math.abs(c3)>1) return null;
+  const s3=-Math.sqrt(1-c3*c3), t3=Math.atan2(s3,c3);
+  const t2=Math.atan2(s,r)-Math.atan2(A3*s3,A2+A3*c3);
+  return [Math.atan2(y,x),t2,t3];
+}
+const PICK=[0.45,0.20,0.05], PLACE=[0.20,-0.45,0.05], HOVER=0.25, HOME=[0.40,0,0.55];
+const up=(p,h)=>[p[0],p[1],p[2]+h];
+
+// ---------- trajectory: [name, target, move s, box in move, dwell s, dwell name, box in dwell] ----------
+const STEPS=[
+ ["Moving above pick",up(PICK,HOVER),9,"pick",1,"Aligning","pick"],
+ ["Descending to box",PICK,6,"pick",2,"Grasping","hand"],
+ ["Lifting box",up(PICK,HOVER),6,"hand",1,"Settling","hand"],
+ ["Carrying to place",up(PLACE,HOVER),11,"hand",1,"Aligning over place","hand"],
+ ["Lowering box",PLACE,6,"hand",2,"Releasing","place"],
+ ["Retreating",up(PLACE,HOVER),6,"place",1,"Settling","place"],
+ ["Returning home",HOME,9,"place",0,"","place"]];
+const segs=[]; let T=0, qPrev=ik(HOME);
+for(const [name,p,mv,bm,dw,dn,bd] of STEPS){
+  const qn=ik(p);
+  segs.push({name,t0:T,t1:T+mv,qa:qPrev,qb:qn,box:bm}); T+=mv;
+  if(dw>0){segs.push({name:dn,t0:T,t1:T+dw,qa:qn,qb:qn,box:bd}); T+=dw;}
+  qPrev=qn;
+}
+const TOTAL=T, Q0=ik(HOME);
+const cubic=(a,b,u)=>{const k=3*u*u-2*u*u*u;return a.map((v,i)=>v+(b[i]-v)*k)};
+
+// ---------- state ----------
+let t=0, playing=true, az=-0.9, el=0.5, speed=2, autoRot=false, trail=[], q=Q0.slice(), boxState="pick";
+const $=id=>document.getElementById(id), cv=$("cv"), ctx=cv.getContext("2d");
+
+function stepTraj(){
+  let s=segs.find(g=>t>=g.t0&&t<g.t1)||segs[segs.length-1];
+  const u=s.t1>s.t0?(t-s.t0)/(s.t1-s.t0):1;
+  q=cubic(s.qa,s.qb,Math.min(1,Math.max(0,u)));
+  boxState=s.box; $("phase").textContent=s.name;
+}
+
+// ---------- rendering ----------
+function proj(p,W,H){
+  const ca=Math.cos(az), sa=Math.sin(az), x=p[0]*ca-p[1]*sa, y=p[0]*sa+p[1]*ca;
+  const S=Math.min(W/1.7,H/1.05);
+  return [W/2+S*x, H*0.80-S*(p[2]*Math.cos(el)+y*Math.sin(el))];
+}
+function line(a,b,w,col,W,H){const A=proj(a,W,H),B=proj(b,W,H);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.stroke();}
+function dot(p,r,col,W,H){const A=proj(p,W,H);ctx.fillStyle=col;ctx.beginPath();ctx.arc(A[0],A[1],r,0,7);ctx.fill();}
+function cube(c,h,col,W,H){
+  const v=[];for(const i of[-1,1])for(const j of[-1,1])for(const k of[-1,1])v.push([c[0]+i*h,c[1]+j*h,c[2]+k*h]);
+  for(const [a,b] of [[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]]) line(v[a],v[b],2.2,col,W,H);
+}
+function draw(){
+  const W=cv.width,H=cv.height; ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle="#16253f"; ctx.lineWidth=1;
+  for(let g=-0.6;g<=0.61;g+=0.2){
+    ctx.beginPath();let a=proj([g,-0.6,0],W,H),b=proj([g,0.6,0],W,H);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    ctx.beginPath();a=proj([-0.6,g,0],W,H);b=proj([0.6,g,0],W,H);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+  }
+  // pick / place markers
+  for(const [p,c,l] of [[PICK,"#4ade80","PICK"],[PLACE,"#f87171","PLACE"]]){
+    dot([p[0],p[1],0],7,c,W,H); const A=proj([p[0],p[1],0],W,H);
+    ctx.fillStyle=c;ctx.font=(W/55)+"px system-ui";ctx.fillText(l,A[0]+10,A[1]+4);
+  }
+  const pts=fkPts(q), ee=pts[3];
+  // trail
+  if(trail.length>1){ctx.strokeStyle="rgba(251,146,60,.65)";ctx.lineWidth=2;ctx.beginPath();trail.forEach((p,i)=>{const A=proj(p,W,H);i?ctx.lineTo(A[0],A[1]):ctx.moveTo(A[0],A[1])});ctx.stroke();}
+  // EE shadow line
+  const f=proj([ee[0],ee[1],0],W,H),e2=proj(ee,W,H);
+  ctx.setLineDash([4,5]);ctx.strokeStyle="#4b6286";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(f[0],f[1]);ctx.lineTo(e2[0],e2[1]);ctx.stroke();ctx.setLineDash([]);
+  // box
+  const bc=boxState==="pick"?[PICK[0],PICK[1],0.025]:boxState==="place"?[PLACE[0],PLACE[1],0.025]:[ee[0],ee[1],ee[2]-0.0];
+  cube(bc,0.03,"#c58a4a",W,H);
+  // arm
+  line(pts[0],pts[1],W/36,"#2a3b5c",W,H);
+  line(pts[1],pts[2],W/62,"#22d3ee",W,H);
+  line(pts[2],pts[3],W/78,"#38bdf8",W,H);
+  [pts[1],pts[2]].forEach(p=>dot(p,W/70,"#e6edf7",W,H));
+  dot(pts[3],W/90,"#fb923c",W,H);
+  $("eep").textContent=ee.map(v=>v.toFixed(3)).join(", ")+" m";
+  $("tm").textContent=t.toFixed(1);
+}
+
+// ---------- UI sync ----------
+const deg=r=>r*180/Math.PI;
+function syncSliders(){
+  const ee=fkPts(q)[3];
+  [["q1",deg(q[0]),"o1","\u00b0"],["q2",deg(q[1]),"o2","\u00b0"],["q3",deg(q[2]),"o3","\u00b0"]].forEach(([i,v,o,u])=>{$(i).value=v;$(o).textContent=v.toFixed(0)+u});
+  [["tx",ee[0],"ox"],["ty",ee[1],"oy"],["tz",ee[2],"oz"]].forEach(([i,v,o])=>{$(i).value=v;$(o).textContent=v.toFixed(2)});
+}
+function manual(){playing=false;$("play").textContent="Play";$("phase").textContent="Manual control";}
+["q1","q2","q3"].forEach(id=>$(id).addEventListener("input",()=>{
+  manual();q=[+$("q1").value,+$("q2").value,+$("q3").value].map(v=>v*Math.PI/180);
+  $("msg").innerHTML="";syncSliders();
+}));
+["tx","ty","tz"].forEach(id=>$(id).addEventListener("input",()=>{
+  manual();const p=[+$("tx").value,+$("ty").value,+$("tz").value],s=ik(p);
+  if(!s){$("msg").innerHTML='<span class="bad">Target out of reach (max radius 0.70 m from shoulder)</span>';$("ox").textContent=p[0].toFixed(2);$("oy").textContent=p[1].toFixed(2);$("oz").textContent=p[2].toFixed(2);return;}
+  q=s;const err=Math.hypot(...fkPts(q)[3].map((v,i)=>v-p[i]))*1000;
+  $("msg").innerHTML='<span class="ok">IK solved. FK check error: '+err.toExponential(1)+' mm</span>';syncSliders();
+}));
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"Pause":"Play";if(playing&&t>=TOTAL)restart();};
+function restart(){t=0;trail=[];playing=true;$("play").textContent="Pause";}
+$("reset").onclick=restart;
+$("spd").onchange=e=>speed=+e.target.value;
+$("rot").onchange=e=>autoRot=e.target.checked;
+
+// drag to rotate (mouse + touch)
+let drag=null;
+cv.addEventListener("pointerdown",e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor="grabbing"});
+cv.addEventListener("pointerup",()=>{drag=null;cv.style.cursor="grab"});
+cv.addEventListener("pointermove",e=>{if(!drag)return;az+=(e.clientX-drag[0])*0.008;el=Math.min(1.3,Math.max(0.05,el+(e.clientY-drag[1])*0.006));drag=[e.clientX,e.clientY]});
+
+// ---------- main loop ----------
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(playing){
+    t+=dt*speed;
+    if(t>=TOTAL){t=0;trail=[];}
+    stepTraj();trail.push(fkPts(q)[3]);if(trail.length>1500)trail.shift();syncSliders();
+  }
+  if(autoRot)az+=dt*0.25;
+  draw();requestAnimationFrame(frame);
+}
+stepTraj();syncSliders();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
