@@ -10,7 +10,7 @@
 ![IK error](https://img.shields.io/badge/IK%20error-%3C%201e--12%20mm-4ade80)
 ![Status](https://img.shields.io/badge/status-complete-22d3ee)
 
-### [▶ **Open the Live Interactive Demo**](https://KuldeepYadav099.github.io/robotic-manipulator-simulation/)
+### [▶ **Open the Live Interactive Demo**](https://kuldeepyadav099.github.io/robotic-manipulator-simulation/)
 
 <img src="assets/demo.gif" alt="3-DOF manipulator autonomous pick and place demo" width="720">
 
@@ -35,7 +35,7 @@
 
 ## 🎬 Live Demo
 
-The animation above plays automatically. For the full interactive version, open the **[Live Demo](https://KuldeepYadav099.github.io/robotic-manipulator-simulation/)**:
+The animation above plays automatically. For the full interactive version, open the **[Live Demo](https://kuldeepyadav099.github.io/robotic-manipulator-simulation/)**:
 
 - **Rotate** the scene by dragging (mouse or touch)
 - **Forward kinematics:** move the three joint sliders and see the end-effector position
@@ -121,7 +121,7 @@ The task sequence: **home → above pick → descend → grasp → lift → abov
 ## 🚀 Quick Start
 
 ```bash
-git clone https://github.com/KuldeepYadav099/robotic-manipulator-simulation.git
+git clone https://github.com/kuldeepyadav099/robotic-manipulator-simulation.git
 cd robotic-manipulator-simulation
 pip install -r requirements.txt
 
