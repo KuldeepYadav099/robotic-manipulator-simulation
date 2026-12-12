@@ -74,20 +74,27 @@ s\theta_i & c\theta_i c\alpha_i & -c\theta_i s\alpha_i & a_i s\theta_i\\
 \end{bmatrix},\qquad T = T_1T_2T_3
 $$
 
-### 2. Inverse kinematics (analytical)
 
-For a target $(x, y, z)$ with $r=\sqrt{x^2+y^2}$ and $s=z-d_1$:
+## 2. Inverse kinematics (analytical)
+
+For a target \((x,y,z)\) with \(r=\sqrt{x^2+y^2}\) and \(s=z-d_1\):
+
+The inverse kinematics equations are:
 
 $$
-q_1=\operatorname{atan2}(y,x),\qquad
+q_1=\mathrm{atan2}(y,x)
+$$
+
+$$
 \cos q_3=\frac{r^2+s^2-a_2^2-a_3^2}{2a_2a_3}
 $$
 
 $$
-q_2=\operatorname{atan2}(s,r)-\operatorname{atan2}\big(a_3\sin q_3,\;a_2+a_3\cos q_3\big)
+q_2=\mathrm{atan2}(s,r)-\mathrm{atan2}(a_3\sin q_3,\;a_2+a_3\cos q_3)
 $$
 
-If $|\cos q_3|>1$ the target is outside the workspace (reach $a_2+a_3 = 0.70$ m from the shoulder).
+If \(|\cos q_3|>1\), the target is outside the workspace (maximum reach \(a_2+a_3=0.70\text{ m}\) from the shoulder).
+
 
 ### 3. Trajectory planning
 
