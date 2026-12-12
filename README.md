@@ -75,7 +75,7 @@ s\theta_i & c\theta_i c\alpha_i & -c\theta_i s\alpha_i & a_i s\theta_i\\
 $$
 
 
-## 2. Inverse kinematics (analytical)
+### 2. Inverse kinematics (analytical)
 
 For a target \((x,y,z)\) with \(r=\sqrt{x^2+y^2}\) and \(s=z-d_1\):
 
